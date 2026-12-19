@@ -1,0 +1,194 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+        shared: [OFF, ON]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=${{ matrix.cc }} \
+            -DBUILD_TESTING=ON \
+            -DQUIREWISE_WEBP_BUILD_SHARED=${{ matrix.shared }}
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+
+      - name: Install
+        run: cmake --install build --prefix "$PWD/install"
+
+      - name: Installed-package consumer
+        run: |
+          cmake -S examples/consumer -B consumer-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=${{ matrix.cc }} \
+            -DCMAKE_PREFIX_PATH="$PWD/install"
+          cmake --build consumer-build
+          export LD_LIBRARY_PATH="$PWD/install/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          ./consumer-build/consumer tests/data/webp/anim_blend_dispose.webp
+          ./consumer-build/consumer
+          ./build/webp_demo
+          ./build/webp_demo info tests/data/webp/vp8_context_animation.webp
+
+      - name: Inspect dynamic dependencies
+        run: |
+          ldd consumer-build/consumer || true
+          if [ "${{ matrix.shared }}" = "ON" ]; then
+            ldd consumer-build/consumer | grep -q 'libquirewise_webp'
+          else
+            ! ldd consumer-build/consumer | grep -q 'libquirewise_webp'
+          fi
+
+  macos:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install build tools
+        run: brew install ninja
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=ON -DQUIREWISE_WEBP_BUILD_SHARED=OFF
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+
+      - name: Install and consume
+        run: |
+          cmake --install build --prefix "$PWD/install"
+          cmake -S examples/consumer -B consumer-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/install"
+          cmake --build consumer-build
+          ./consumer-build/consumer tests/data/webp/anim_background.webp
+          ./consumer-build/consumer
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shared: [OFF, ON]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release `
+            -DBUILD_TESTING=ON `
+            -DQUIREWISE_WEBP_BUILD_SHARED=${{ matrix.shared }}
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+
+      - name: Install
+        run: cmake --install build --config Release --prefix "$PWD/install"
+
+      - name: Installed-package consumer
+        shell: pwsh
+        run: |
+          cmake -S examples/consumer -B consumer-build -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_PREFIX_PATH="$PWD/install"
+          cmake --build consumer-build --config Release
+          $env:PATH = "$PWD\install\bin;$env:PATH"
+          & .\consumer-build\Release\consumer.exe tests\data\webp\anim_blend_dispose.webp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\consumer-build\Release\consumer.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\build\Release\webp_demo.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\build\Release\webp_demo.exe info tests\data\webp\vp8_context_animation.webp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  release-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+
+      - name: Build, test, package and self-verify
+        run: |
+          python scripts/make_release.py --generator Ninja \
+            --work "$PWD/release-work" --dist "$PWD/dist"
+
+      - name: Verify checksums with sha256sum
+        run: cd dist && sha256sum -c SHA256SUMS
+
+      - name: Tampered package must be rejected
+        run: |
+          cp -r dist tampered
+          python - <<'PY'
+          from pathlib import Path
+          path = next(Path('tampered').glob('*static.zip'))
+          data = bytearray(path.read_bytes())
+          data[len(data) // 2] ^= 0x01
+          path.write_bytes(data)
+          print('tampered', path)
+          PY
+          if python scripts/make_release.py --verify "$PWD/tampered"; then
+            echo "tampered release was accepted" >&2
+            exit 1
+          fi
+          echo "tampered release rejected as expected"
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: quirewise-webp-release
+          path: dist/
+          if-no-files-found: error
