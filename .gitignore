@@ -21,3 +21,4 @@ Testing/
 _work_*/
 __pycache__/
 *.pyc
+/release-work/
