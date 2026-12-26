@@ -1,6 +1,6 @@
 /* Animated WebP frame access and canvas compositing.
  *
- * Migrated from the in-house Quirewise image codec (MIT): the internal
+ * Migrated from the in-house Quirewise image codec (Apache-2.0): the internal
  * animation object, frame decode helper, canvas fill/blend logic and public
  * animation functions were moved into this standalone package.
  *

@@ -1,6 +1,6 @@
 /* WebP RIFF container parser.
  *
- * Migrated from the in-house Quirewise image codec (MIT). The public entry
+ * Migrated from the in-house Quirewise image codec (Apache-2.0). The public entry
  * points are qwwebp_probe() and qwwebp_parse(); the document model stays
  * internal for the decoder and animation engine.
  */

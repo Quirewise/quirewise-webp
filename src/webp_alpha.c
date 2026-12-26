@@ -1,6 +1,6 @@
 /* WebP ALPH chunk decoder.
  *
- * Migrated from the in-house Quirewise image codec (MIT). Handles both
+ * Migrated from the in-house Quirewise image codec (Apache-2.0). Handles both
  * compression methods and all four filter methods defined by the WebP
  * container specification.
  */

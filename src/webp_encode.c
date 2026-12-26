@@ -1,6 +1,6 @@
 /* WebP lossless (VP8L) encoder.
  *
- * Migrated from the in-house Quirewise image codec (MIT), generalised to
+ * Migrated from the in-house Quirewise image codec (Apache-2.0), generalised to
  * accept RGBA8, RGB24 and Gray8 packed input, and split into the raw VP8L
  * payload encoder (used by qwwebp_vp8l_encode_rgba) and the RIFF container
  * wrapper (qwwebp_encode_lossless).

@@ -8,7 +8,7 @@ Quirewise packages. Only the C standard library is required.
 * CMake package: `find_package(QuirewiseWebp 1.0 CONFIG REQUIRED)`,
   target `Quirewise::Webp`
 * Independent version: `1.0.0`; ABI: `QUIREWISE_WEBP_ABI_VERSION` = 1
-* License: MIT (see [LICENSE](LICENSE))
+* License: Apache-2.0 (see [LICENSE](LICENSE))
 * Dependencies: none beyond the C standard library; see
   [DEPENDENCIES.md](DEPENDENCIES.md) and the ABI manifest in [docs/abi.md](docs/abi.md)
 
@@ -252,8 +252,8 @@ by `--verify`. The generated `SHA256SUMS` uses the conventional
 
 ## Provenance and licence
 
-MIT licensed; see [LICENSE](LICENSE). The VP8/VP8L/ALPH/container codec was
-extracted from the in-house Quirewise image codec (MIT) and adapted to this
+Apache-2.0 licensed; see [LICENSE](LICENSE). The VP8/VP8L/ALPH/container codec was
+extracted from the in-house Quirewise image codec (Apache-2.0) and adapted to this
 standalone public API; no third-party source code, libraries, generated tables
 or ported implementations are included. VP8 probability and quantiser tables
 are standard RFC 6386 constants transcribed in this project for the in-house

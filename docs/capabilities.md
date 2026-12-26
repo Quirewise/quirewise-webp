@@ -1,6 +1,6 @@
 # Quirewise WebP capability matrix and extension backlog
 
-Version 1.0.0 · ABI 1 · MIT · public header `include/quirewise/webp/webp.h`
+Version 1.0.0 · ABI 1 · Apache-2.0 · public header `include/quirewise/webp/webp.h`
 
 This document is the authoritative capability overview for the standalone
 `quirewise-webp` package. It complements the summary in [README](../README.md)
