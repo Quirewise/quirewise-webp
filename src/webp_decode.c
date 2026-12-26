@@ -1,7 +1,7 @@
 /* High-level still-image decoding and shared helpers.
  *
  * The per-frame VP8/VP8L/ALPH decode helper is migrated from the in-house
- * Quirewise image codec (MIT). The static container decode path is new and
+ * Quirewise image codec (Apache-2.0). The static container decode path is new and
  * deliberately rejects animated input instead of silently returning its
  * first frame.
  */

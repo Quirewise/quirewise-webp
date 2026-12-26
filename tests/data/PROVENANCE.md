@@ -7,7 +7,7 @@ reproducibility.
 ## `webp/*.webp` (39 still images + 2 animations, 41 files)
 
 Copied byte-for-byte from the in-house Quirewise image repository
-(`quirewise-image` commit `2a3c34121142dd0a7f355fdda22af525e07bc408`, MIT
+(`quirewise-image` commit `2a3c34121142dd0a7f355fdda22af525e07bc408`, Apache-2.0
 licence; originally added in commit `236cd67` "Quirewise 0.5.0: image
 package"). The upstream provenance record states that the `webp/` fixtures are
 small synthetic files generated for the WebP decoder tests and contain no

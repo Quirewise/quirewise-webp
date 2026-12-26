@@ -1,6 +1,6 @@
 # Dependency manifest
 
-Package: **quirewise-webp** 1.0.0 (ABI 1, MIT)
+Package: **quirewise-webp** 1.0.0 (ABI 1, Apache-2.0)
 Repository layout: standalone C11 library, examples, tests, packaging and CI.
 
 ## Runtime dependencies
@@ -57,9 +57,9 @@ the library.
 
 | Component | Origin | Licence |
 |---|---|---|
-| Container/VP8/VP8L/ALPH codec, VP8L encoder, animation compositor | In-house Quirewise image codec (MIT), extracted and adapted; see `tests/data/PROVENANCE.md` for fixture provenance | MIT |
-| VP8 probability and quantiser tables | Standard RFC 6386 constants transcribed in this project | MIT (project expression of standard constants) |
-| 41 original WebP fixtures | In-house `quirewise-image` tests (synthetic; commit `2a3c34121142dd0a7f355fdda22af525e07bc408`) | MIT; see `tests/data/PROVENANCE.md` |
+| Container/VP8/VP8L/ALPH codec, VP8L encoder, animation compositor | In-house Quirewise image codec (Apache-2.0), extracted and adapted; see `tests/data/PROVENANCE.md` for fixture provenance | Apache-2.0 |
+| VP8 probability and quantiser tables | Standard RFC 6386 constants transcribed in this project | Apache-2.0 (project expression of standard constants) |
+| 41 original WebP fixtures | In-house `quirewise-image` tests (synthetic; commit `2a3c34121142dd0a7f355fdda22af525e07bc408`) | Apache-2.0; see `tests/data/PROVENANCE.md` |
 | 3 self-made animation fixtures and expected canvases | Generated offline with libwebp tools from synthetic frames; expected canvases from the container spec or independent `dwebp` output | project test data; see `tests/data/PROVENANCE.md` |
 
 No third-party project source code, ported implementation, generated table or
