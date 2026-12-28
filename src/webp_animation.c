@@ -28,9 +28,35 @@ struct QwWebPAnimation {
     size_t pixel_count;
     uint32_t width;
     uint32_t height;
+    QwWebPCancelFn cancel;
+    void *cancel_user;
 };
 
-static void webp_canvas_fill(QwWebPAnimation *animation)
+static int webp_animation_cancelled(const QwWebPAnimation *animation)
+{
+    return animation->cancel != NULL &&
+           animation->cancel(animation->cancel_user) != 0;
+}
+
+/* A failure while a frame is being committed may leave the canvas partially
+ * disposed/composited.  Mark the incremental state invalid so the next render
+ * resets and replays from frame 0 instead of building on a torn canvas. */
+static void webp_animation_invalidate(QwWebPAnimation *animation)
+{
+    animation->next_frame = animation->document.frame_count + 1u;
+}
+
+void qwwebp_animation_set_cancel(QwWebPAnimation *animation,
+                                 QwWebPCancelFn cancel, void *user)
+{
+    if (animation == NULL) {
+        return;
+    }
+    animation->cancel = cancel;
+    animation->cancel_user = user;
+}
+
+static QwWebPStatus webp_canvas_fill(QwWebPAnimation *animation)
 {
     uint32_t argb = animation->document.background_argb;
     uint8_t red = (uint8_t)(argb >> 16);
@@ -38,15 +64,20 @@ static void webp_canvas_fill(QwWebPAnimation *animation)
     uint8_t blue = (uint8_t)argb;
     uint8_t alpha = (uint8_t)(argb >> 24);
     for (size_t i = 0u; i < animation->pixel_count; ++i) {
+        if ((i & 0x3fffu) == 0u && webp_animation_cancelled(animation)) {
+            return QW_WEBP_ERR_CANCELLED;
+        }
         animation->canvas[i * 4u] = red;
         animation->canvas[i * 4u + 1u] = green;
         animation->canvas[i * 4u + 2u] = blue;
         animation->canvas[i * 4u + 3u] = alpha;
     }
+    return webp_animation_cancelled(animation) ? QW_WEBP_ERR_CANCELLED
+                                                : QW_WEBP_OK;
 }
 
-static void webp_canvas_fill_frame(QwWebPAnimation *animation,
-                                   const QwWebPFrame *frame)
+static QwWebPStatus webp_canvas_fill_frame(QwWebPAnimation *animation,
+                                           const QwWebPFrame *frame)
 {
     uint32_t argb = animation->document.background_argb;
     uint8_t color[4] = {
@@ -55,11 +86,16 @@ static void webp_canvas_fill_frame(QwWebPAnimation *animation,
     };
     for (uint32_t y = 0u; y < frame->height; ++y) {
         size_t start = ((size_t)(frame->y + y) * animation->width + frame->x) * 4u;
+        if (webp_animation_cancelled(animation)) {
+            return QW_WEBP_ERR_CANCELLED;
+        }
         for (uint32_t x = 0u; x < frame->width; ++x) {
             memcpy(animation->canvas + start + (size_t)x * 4u,
                    color, sizeof(color));
         }
     }
+    return webp_animation_cancelled(animation) ? QW_WEBP_ERR_CANCELLED
+                                                : QW_WEBP_OK;
 }
 
 /* Exact integer form of the WebP container alpha-blending formula:
@@ -86,15 +122,22 @@ static void webp_blend_pixel(uint8_t *destination, const uint8_t *source)
     destination[3] = (uint8_t)((alpha_numerator + 127u) / 255u);
 }
 
-static void webp_canvas_composite_frame(QwWebPAnimation *animation,
-                                        const QwWebPFrame *frame,
-                                        const uint8_t *rgba)
+static QwWebPStatus webp_canvas_composite_frame(QwWebPAnimation *animation,
+                                                const QwWebPFrame *frame,
+                                                const uint8_t *rgba)
 {
     for (uint32_t y = 0u; y < frame->height; ++y) {
         size_t destination_start =
             ((size_t)(frame->y + y) * animation->width + frame->x) * 4u;
         size_t source_start = (size_t)y * frame->width * 4u;
+        if ((y & 3u) == 0u && webp_animation_cancelled(animation)) {
+            return QW_WEBP_ERR_CANCELLED;
+        }
         for (uint32_t x = 0u; x < frame->width; ++x) {
+            if ((x & 0x3fffu) == 0u && x != 0u &&
+                webp_animation_cancelled(animation)) {
+                return QW_WEBP_ERR_CANCELLED;
+            }
             uint8_t *destination = animation->canvas + destination_start +
                                    (size_t)x * 4u;
             const uint8_t *source = rgba + source_start + (size_t)x * 4u;
@@ -105,6 +148,8 @@ static void webp_canvas_composite_frame(QwWebPAnimation *animation,
             }
         }
     }
+    return webp_animation_cancelled(animation) ? QW_WEBP_ERR_CANCELLED
+                                                : QW_WEBP_OK;
 }
 
 void qwwebp_animation_free(QwWebPAnimation *animation)
@@ -295,33 +340,76 @@ QwWebPStatus qwwebp_animation_render_rgba(QwWebPAnimation *animation,
     *out_rgba = NULL;
     if (index >= animation->document.frame_count)
         return QW_WEBP_ERR_INVALID_ARGUMENT;
+    if (webp_animation_cancelled(animation))
+        return QW_WEBP_ERR_CANCELLED;
     if (index < animation->next_frame) {
-        webp_canvas_fill(animation);
+        QwWebPStatus fill_status = webp_canvas_fill(animation);
+        if (fill_status != QW_WEBP_OK) return fill_status;
         animation->next_frame = 0u;
     }
     while (animation->next_frame <= index) {
         size_t current = animation->next_frame;
         QwWebPFrame *frame = &animation->document.frames[current];
         int rc;
+        QwWebPStatus composite_status;
+        if (webp_animation_cancelled(animation))
+            return QW_WEBP_ERR_CANCELLED;
         if (current > 0u &&
             animation->document.frames[current - 1u].dispose ==
                 QW_WEBP_DISPOSE_BACKGROUND) {
-            webp_canvas_fill_frame(animation,
-                                   &animation->document.frames[current - 1u]);
+            QwWebPStatus dispose_status =
+                webp_canvas_fill_frame(animation,
+                                       &animation->document.frames[current - 1u]);
+            if (dispose_status != QW_WEBP_OK) {
+                webp_animation_invalidate(animation);
+                return dispose_status;
+            }
         }
+        if (webp_animation_cancelled(animation))
+            return QW_WEBP_ERR_CANCELLED;
         rc = qwwebp_decode_frame_rgba(frame, &rgba);
-        if (rc != QW_WEBP_OK) return (QwWebPStatus)rc;
-        webp_canvas_composite_frame(animation, frame, rgba);
+        if (rc != QW_WEBP_OK) {
+            webp_animation_invalidate(animation);
+            return (QwWebPStatus)rc;
+        }
+        if (webp_animation_cancelled(animation)) {
+            free(rgba);
+            webp_animation_invalidate(animation);
+            return QW_WEBP_ERR_CANCELLED;
+        }
+        composite_status = webp_canvas_composite_frame(animation, frame, rgba);
         free(rgba);
         rgba = NULL;
+        if (composite_status != QW_WEBP_OK) {
+            webp_animation_invalidate(animation);
+            return composite_status;
+        }
         ++animation->next_frame;
+        if (webp_animation_cancelled(animation))
+            return QW_WEBP_ERR_CANCELLED;
     }
     if (!qwwebp_checked_size_mul(animation->pixel_count, 4u, &output_size)) {
         return QW_WEBP_ERR_RESOURCE_LIMIT;
     }
     snapshot = (uint8_t *)malloc(output_size ? output_size : 1u);
     if (!snapshot) return QW_WEBP_ERR_OUT_OF_MEMORY;
-    memcpy(snapshot, animation->canvas, output_size);
+    {
+        size_t done = 0u;
+        while (done < output_size) {
+            size_t chunk = output_size - done;
+            if (chunk > (size_t)1u << 20) chunk = (size_t)1u << 20;
+            if (webp_animation_cancelled(animation)) {
+                free(snapshot);
+                return QW_WEBP_ERR_CANCELLED;
+            }
+            memcpy(snapshot + done, animation->canvas + done, chunk);
+            done += chunk;
+        }
+    }
+    if (webp_animation_cancelled(animation)) {
+        free(snapshot);
+        return QW_WEBP_ERR_CANCELLED;
+    }
     if (out_width) *out_width = animation->width;
     if (out_height) *out_height = animation->height;
     *out_rgba = snapshot;
@@ -342,6 +430,8 @@ QwWebPStatus qwwebp_animation_render_rgb24(QwWebPAnimation *animation,
 
     if (!animation || !out_rgb) return QW_WEBP_ERR_INVALID_ARGUMENT;
     *out_rgb = NULL;
+    if (webp_animation_cancelled(animation))
+        return QW_WEBP_ERR_CANCELLED;
     status = qwwebp_animation_render_rgba(animation, index, &rgba, &width,
                                           &height);
     if (status != QW_WEBP_OK) return status;
@@ -355,7 +445,22 @@ QwWebPStatus qwwebp_animation_render_rgb24(QwWebPAnimation *animation,
         free(rgba);
         return QW_WEBP_ERR_OUT_OF_MEMORY;
     }
-    status = qwwebp_rgba_to_rgb24_over_white(rgba, width, height, rgb);
+    {
+        uint32_t y;
+        status = QW_WEBP_OK;
+        for (y = 0u; y < height; ++y) {
+            if (webp_animation_cancelled(animation)) {
+                status = QW_WEBP_ERR_CANCELLED;
+                break;
+            }
+            status = qwwebp_rgba_to_rgb24_over_white(
+                rgba + (size_t)y * width * 4u, width, 1u,
+                rgb + (size_t)y * width * 3u);
+            if (status != QW_WEBP_OK) {
+                break;
+            }
+        }
+    }
     free(rgba);
     if (status != QW_WEBP_OK) {
         free(rgb);

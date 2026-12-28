@@ -111,6 +111,8 @@ if(BUILD_TESTING)
     endfunction()
 
     qw_webp_test(quirewise_webp_public_test tests/webp_public_test.c)
+    qw_webp_test(quirewise_webp_animation_cancel_test
+        tests/webp_animation_cancel_test.c)
 
     # The deep codec/VP8 coverage tests use internal (non-exported) interfaces,
     # so they compile the library sources directly. This keeps the shared
@@ -136,4 +138,3 @@ if(BUILD_TESTING)
     set_tests_properties(quirewise_webp_codec_test PROPERTIES
         ENVIRONMENT "QW_WEBP_DATA_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/data/webp")
 endif()
-
