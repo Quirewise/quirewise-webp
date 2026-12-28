@@ -46,3 +46,25 @@ Initial standalone release of `quirewise-webp`.
 * ICCP/EXIF/XMP payloads are not decoded; presence is reported only.
 * Lossless encoder uses fixed literal codes (no transforms/LZ77/cache).
 * No streaming/incremental decode or linear-light alpha blending.
+
+## 1.1.0 (M7, ABI 1)
+
+* Added append-only cooperative cancellation for animated rendering:
+  `qwwebp_animation_set_cancel(animation, cancel, user)` and
+  `QW_WEBP_ERR_CANCELLED = -12`.  No existing signature or struct layout
+  changed; ABI stays 1.
+* `qwwebp_animation_render_rgba` now polls the callback before rendering,
+  at each frame boundary before/after the dispose fill, decode and canvas
+  composite, inside the canvas fill / background fill / alpha-blend composite
+  loops (every few rows / 4096 pixels) and while copying the snapshot (1 MiB
+  chunks).  `qwwebp_animation_render_rgb24` polls before rendering and between
+  RGB24 conversion rows.
+* A cancelled render returns `QW_WEBP_ERR_CANCELLED`, publishes no buffer and
+  frees temporary frame buffers.  A torn canvas (cancellation while a frame is
+  being composited) marks the incremental state invalid so the next render
+  resets and replays from frame 0; subsequent requests therefore produce the
+  same output as a fresh animation.
+* Granularity note: a single VP8/VP8L frame decode is one package call without
+  an internal cancel hook; cancellation inside one very large frame takes
+  effect when that frame's decode returns.  Surrounding fill/composite/snapshot
+  loops are interruptible.

@@ -341,3 +341,17 @@ counted as supported.
 * The animation decoder renders composited canvases on demand; it does not
   schedule playback or enforce browser-style minimum frame durations.
 
+
+## Animation cancellation (M7)
+
+`qwwebp_animation_set_cancel(animation, cancel, user)` installs an optional
+callback polled during `qwwebp_animation_render_rgba` / `_rgb24`.  A non-zero
+return aborts the render with `QW_WEBP_ERR_CANCELLED` (the appended status code
+-12), returns no output buffer, frees per-frame temporaries and leaves the
+animation reusable: the next render either continues from committed frames or
+resets/replays from frame 0 when a frame was being composited at cancellation.
+Polling granularity is documented in `webp.h`: frame boundaries, dispose fill
+rows, composite rows/every 4096 pixels, snapshot copies in 1 MiB chunks, and
+RGB24 conversion rows; a single VP8/VP8L frame decode itself is not
+interruptible inside the codec.  NULL animation or NULL callback clears/ignores
+safely.

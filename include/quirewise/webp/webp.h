@@ -121,6 +121,7 @@ typedef enum QwWebPStatus {
     QW_WEBP_ERR_DECODE = -6,
     QW_WEBP_ERR_EMPTY = -8,
     QW_WEBP_ERR_RESOURCE_LIMIT = -11,
+    QW_WEBP_ERR_CANCELLED = -12,
     QW_WEBP_ERR_INTERNAL = -14
 } QwWebPStatus;
 
@@ -339,6 +340,30 @@ QW_WEBP_API QwWebPStatus qwwebp_animation_create_borrowed(const void *data, size
                                               QwWebPAnimation **out_animation);
 
 QW_WEBP_API void qwwebp_animation_free(QwWebPAnimation *animation);
+
+/* Cooperative cancellation for animated rendering (appended API; ABI 1
+ * unchanged).  The callback returns non-zero to request cancellation and is
+ * polled by qwwebp_animation_render_rgba/rgb24:
+ *   - before rendering and before/after each frame's dispose fill, decode and
+ *     canvas composite (so a jump from next_frame to `index` can stop between
+ *     frames);
+ *   - inside the canvas fill, background dispose fill, alpha-blend composite
+ *     and snapshot-copy loops (at least every 4096 pixels / 1 MiB copied);
+ *   - between rows of the RGB24 conversion.
+ * A cancelled render returns QW_WEBP_ERR_CANCELLED, publishes no output
+ * buffer, frees all temporary frame buffers, and leaves the animation usable:
+ * frames already committed before cancellation remain a valid prefix, and the
+ * next render either continues from them or resets/replays for an earlier
+ * index.  Granularity note: a single VP8/VP8L frame decode itself is one
+ * package call without an internal cancel hook, so cancellation inside one
+ * very large frame takes effect after that frame's decode returns (the
+ * surrounding compositing/snapshot loops are interruptible).  The animation
+ * object stays single-threaded; set the callback before rendering.  Passing a
+ * NULL callback clears it; `user` is passed through unchanged. */
+typedef int (*QwWebPCancelFn)(void *user);
+QW_WEBP_API void qwwebp_animation_set_cancel(QwWebPAnimation *animation,
+                                             QwWebPCancelFn cancel,
+                                             void *user);
 
 /* Canvas size and loop count (0 = infinite). NULL animation is invalid for
  * the dimension accessor; the loop-count accessor returns 0 for NULL. */
