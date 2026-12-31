@@ -43,5 +43,7 @@ int test_vp8_nonzero_loop_filter(void);
 int test_vp8_coverage_vectors(void);
 int test_vp8_multipartition_fixture(void);
 int test_vp8_additional_partition_counts(void);
+int test_vp8_tm_prediction_saturation(void);
+int test_vp8_tm_prediction_vector(void);
 
 #endif /* QUIREWISE_WEBP_TEST_SUPPORT_H */

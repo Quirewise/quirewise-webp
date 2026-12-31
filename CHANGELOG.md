@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- VP8 TM_PRED now saturates `left + above - top_left` to the 8-bit range
+  before adding the residual, as required by the format.  Previously only the
+  final sum was clipped, so negative residuals after an overflowing prediction
+  produced wrong luma/chroma pixels (observed in animated WebP frames).  Added
+  luma/chroma TM saturation unit coverage and a raw VP8 regression vector.
+
 ## 1.0.0 - 2026-12-16
 
 Initial standalone release of `quirewise-webp`.
