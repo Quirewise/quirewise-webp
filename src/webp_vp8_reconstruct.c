@@ -422,7 +422,8 @@ static void webp_vp8_predict_macroblock_plane(
             } else if (mode == 2u) {
                 prediction = left[row];
             } else {
-                prediction = (int)left[row] + above[column] - top_left;
+                prediction = qwwebp_vp8_tm_predict_byte(left[row],
+                                                        above[column], top_left);
             }
             plane[(y + row) * stride + x + column] = webp_vp8_clip_byte(
                 prediction + residual[row * block_size + column]);

@@ -665,3 +665,79 @@ fixture_fail:
     }
     return 1;
 }
+
+/* TM_PRED saturation is shared by 16x16 luma and 8x8 chroma macroblocks.
+ * Adding the residual before clipping gives different pixels whenever the
+ * prediction itself overflows or underflows the 8-bit range. */
+int test_vp8_tm_prediction_saturation(void)
+{
+    static const size_t block_sizes[2] = {16u, 8u}; /* luma, chroma */
+    static const uint8_t left_values[2] = {220u, 0u};
+    static const uint8_t above_values[2] = {220u, 0u};
+    static const uint8_t top_left_values[2] = {0u, 255u};
+    static const int residuals[2] = {-128, 128};
+    static const uint8_t expected[2] = {127u, 128u};
+
+    for (size_t block = 0u; block < 2u; ++block) {
+        size_t size = block_sizes[block];
+        for (size_t y = 0u; y < size; ++y) {
+            for (size_t x = 0u; x < size; ++x) {
+                for (size_t side = 0u; side < 2u; ++side) {
+                    uint8_t prediction = qwwebp_vp8_tm_predict_byte(
+                        left_values[side], above_values[side],
+                        top_left_values[side]);
+                    int value = (int)prediction + residuals[side];
+                    uint8_t final_sample = value < 0 ? 0u
+                                         : value > 255 ? 255u
+                                                       : (uint8_t)value;
+                    if ((block == 0u && prediction !=
+                                       (side == 0u ? 255u : 0u)) ||
+                        (block == 1u && prediction !=
+                                       (side == 0u ? 255u : 0u)) ||
+                        final_sample != expected[side]) {
+                        fprintf(stderr,
+                                "TM prediction saturation failed at "
+                                "block=%zu x=%zu y=%zu side=%zu: "
+                                "prediction=%u final=%u expected=%u\n",
+                                size, x, y, side, (unsigned)prediction,
+                                (unsigned)final_sample,
+                                (unsigned)expected[side]);
+                        return 0;
+                    }
+                }
+            }
+        }
+    }
+    return 1;
+}
+
+/* Real raw VP8 keyframe from long_anim_128x128.webp frame 4 (C's correct
+ * ANMF/VP8 extraction).  The expected RGBA checksum equals libwebp/dwebp
+ * exactly once TM_PRED saturates before adding the residual. */
+int test_vp8_tm_prediction_vector(void)
+{
+    uint8_t *bytes = NULL;
+    uint8_t *rgba = NULL;
+    size_t size = 0u;
+    QwWebPStatus status;
+    int ok = 1;
+
+    if (!read_fixture("vp8_tm_prediction_128x128.raw", &bytes, &size)) {
+        return 0;
+    }
+    status = qwwebp_vp8_decode_rgba(bytes, size, 128u, 128u, &rgba);
+    if (status != QW_WEBP_OK || rgba == NULL ||
+        checksum(rgba, 128u * 128u * 4u) !=
+            UINT64_C(15097159561647008601)) {
+        fprintf(stderr,
+                "TM prediction raw VP8 vector failed: status=%d checksum=%llu\n",
+                (int)status,
+                rgba != NULL
+                    ? (unsigned long long)checksum(rgba, 128u * 128u * 4u)
+                    : 0ull);
+        ok = 0;
+    }
+    qwwebp_free(rgba);
+    free(bytes);
+    return ok;
+}

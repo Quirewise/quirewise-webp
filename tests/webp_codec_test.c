@@ -1009,6 +1009,8 @@ int main(void)
     if (!test_vp8_coverage_vectors()) return 1;
     if (!test_vp8_multipartition_fixture()) return 1;
     if (!test_vp8_additional_partition_counts()) return 1;
+    if (!test_vp8_tm_prediction_saturation()) return 1;
+    if (!test_vp8_tm_prediction_vector()) return 1;
     if (!test_vp8_keyframe_header()) return 1;
     if (!test_animation()) return 1;
     if (!test_lossy_vp8_animation()) return 1;

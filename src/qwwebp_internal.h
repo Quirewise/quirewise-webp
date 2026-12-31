@@ -187,6 +187,18 @@ typedef struct QwWebPVP8TokenPartition {
     size_t size;
 } QwWebPVP8TokenPartition;
 
+/* VP8 TM_PRED (mode 3) saturates its prediction sample to the 8-bit range
+ * before the residual is added; clipping only the final sum is not equivalent
+ * when left + above - top_left overflows or underflows. */
+static inline uint8_t qwwebp_vp8_tm_predict_byte(uint8_t left, uint8_t above,
+                                                 uint8_t top_left)
+{
+    int value = (int)left + (int)above - (int)top_left;
+    if (value < 0) return 0u;
+    if (value > 255) return 255u;
+    return (uint8_t)value;
+}
+
 int qwwebp_vp8_parse_keyframe_header(const uint8_t *data, size_t size,
                                      uint32_t expected_width,
                                      uint32_t expected_height,
